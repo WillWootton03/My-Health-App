@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, Form
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
@@ -13,20 +13,27 @@ from pwdlib import PasswordHash
 
 from typing import Annotated
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 # Created Models
 from pydantic import BaseModel
 from app.models import User
-from app.database import Base, engine
+from app.database import Base, engine, SessionLocal
 
 import os
 
 # TEMPORARY allows connections through local host for fast api
 origins = [
-    "https://localhost:8000"
+    "https://localhost:8000",
+    "https://localhost:80",
 ]
 
-
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -93,10 +100,10 @@ def verify_password(plaintext_password: str, hashed_password: str):
     """Verifies that a plaintext_password and hashed_password values match"""
     return password_hash.verify(plaintext_password, hashed_password)
 
-def get_user(db:Annotated[Session, Depends(create_db_and_tables())] ,email: str):
+def get_user(email: str, db: Session):
     """Pulls user from AWS DB and returns that user"""
-    stmt = select(db).where(db.email == email)    # runs query to search AWS DB on token data
-    user = session.exec(stmt)
+    stmt = select(User).where(User.email == email)    # runs query to search AWS DB on token data
+    user = db.execute(stmt).scalar_one_or_none()
     return user
 
 def authenticate_user(email: str, plaintext_password: str):
@@ -119,8 +126,14 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
 
     
 @app.post("/register")
-def register_user(email: str,  plaintext_password: str, username: str | None = None):
-    user = get_user(email)
+def register_user(
+    email: str = Form(...),  
+    plaintext_password: str = Form(), 
+    username: str | None = Form(),
+    db: Session = Depends(get_db)
+    ):
+
+    user = get_user(email, db)
     if user:
         return {"Success" : False, "message": f'Account Already Registered at {email}'}
     
@@ -128,12 +141,14 @@ def register_user(email: str,  plaintext_password: str, username: str | None = N
     new_user.email = email
     new_user.username = username
     new_user._password_hash = hash_password(plaintext_password)
-    session.add(new_user)
-    session.commit()
 
-    if get_user(email):
+    db.add(new_user)
+    db.commit()
+
+    if get_user(email, db):
         return {"Success": True, "message" : "Successfully created account"}
     return {"Success": False, "message" : "Did Not Create Account"}
+
 
 @app.post("/login")
 def login_user(form_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
