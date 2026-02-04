@@ -1,0 +1,10 @@
+services:
+  frontend:
+    build:
+      context: .
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/frontend
+      - /frontend/node_modules
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
