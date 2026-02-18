@@ -1,7 +1,6 @@
 # SQL Models
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import UUID as psqlUUID
 from sqlalchemy.ext.declarative import declarative_base
 
 from pathlib import Path
